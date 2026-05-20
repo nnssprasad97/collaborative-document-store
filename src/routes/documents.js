@@ -13,7 +13,7 @@ const createDocumentSchema = z.object({
   content: z.string().min(1, 'Content is required'),
   tags: z.array(z.string().max(50)).optional().default([]),
   authorName: z.string().min(1, 'Author name is required').max(100),
-  authorEmail: z.string().email('Invalid email format')
+  authorEmail: z.string().email('Invalid email format').optional().nullable().default(null)
 });
 
 const updateDocumentSchema = z.object({
@@ -123,14 +123,17 @@ router.put('/:slug', authenticateToken, async (req, res, next) => {
       return res.status(404).json({ error: 'Document not found' });
     }
 
-    // Generate a real content diff
-    const contentDiff = createPatch(
-      req.params.slug,
-      oldDoc.content || '',
-      content || '',
-      'old',
-      'new'
-    );
+    // Generate a real content diff only if content changed
+    let contentDiff = 'No content changes';
+    if (oldDoc.content !== content) {
+      contentDiff = createPatch(
+        req.params.slug,
+        oldDoc.content || '',
+        content || '',
+        'old',
+        'new'
+      );
+    }
 
     const newVersion = version + 1;
 
