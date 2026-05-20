@@ -28,6 +28,9 @@ router.get('/', async (req, res, next) => {
       }
     }
 
+    // Get total count for pagination metadata
+    const total = await collection.countDocuments(query);
+
     const results = await collection.find(
       query,
       { projection: { score: { $meta: 'textScore' } } }
@@ -37,7 +40,12 @@ router.get('/', async (req, res, next) => {
       .limit(limitNum)
       .toArray();
 
-    res.status(200).json(results);
+    res.status(200).json({
+      results,
+      total,
+      page: pageNum,
+      limit: limitNum
+    });
   } catch (error) {
     next(error);
   }
