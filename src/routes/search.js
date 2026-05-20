@@ -19,26 +19,37 @@ router.get('/', async (req, res, next) => {
     const db = getDb();
     const collection = db.collection('documents');
 
-    const query = { $text: { $search: q } };
+    const matchStage = { $text: { $search: q } };
 
     if (tags) {
       const tagArray = tags.split(',').map(t => t.trim()).filter(Boolean);
       if (tagArray.length > 0) {
-        query.tags = { $all: tagArray };
+        matchStage.tags = { $all: tagArray };
       }
     }
 
-    // Get total count for pagination metadata
-    const total = await collection.countDocuments(query);
+    // Single round-trip using $facet: get both paginated results and total count together
+    const pipeline = [
+      { $match: matchStage },
+      { $addFields: { score: { $meta: 'textScore' } } },
+      { $sort: { score: -1 } },
+      {
+        $facet: {
+          results: [
+            { $skip: skip },
+            { $limit: limitNum }
+          ],
+          totalCount: [
+            { $count: 'count' }
+          ]
+        }
+      }
+    ];
 
-    const results = await collection.find(
-      query,
-      { projection: { score: { $meta: 'textScore' } } }
-    )
-      .sort({ score: { $meta: 'textScore' } })
-      .skip(skip)
-      .limit(limitNum)
-      .toArray();
+    const [facetResult] = await collection.aggregate(pipeline).toArray();
+
+    const results = facetResult.results || [];
+    const total = facetResult.totalCount.length > 0 ? facetResult.totalCount[0].count : 0;
 
     res.status(200).json({
       results,
